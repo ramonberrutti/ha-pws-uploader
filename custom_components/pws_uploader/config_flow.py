@@ -16,6 +16,8 @@ from homeassistant.const import CONF_NAME, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
+    EntityFilterSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -27,6 +29,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_ABSOLUTE_PRESSURE,
     CONF_INTERVAL,
     CONF_MAX_AGE,
     CONF_UID,
@@ -38,8 +41,9 @@ from .const import (
     MIN_INTERVAL_SECONDS,
     SINK_WINDGURU,
 )
-from .readings import METRICS, collect_readings
+from .readings import SOURCES, Source, SourceDescription
 from .sinks import SinkConnectionError, SinkRejectedError, WindGuruSink
+from .station import Station
 
 
 def _whole_number(minimum: int, maximum: int, unit: str) -> vol.All:
@@ -58,16 +62,28 @@ def _whole_number(minimum: int, maximum: int, unit: str) -> vol.All:
     )
 
 
+def _sensor_selector(description: SourceDescription) -> EntitySelector:
+    """Return a selector for the sensors that suit a source."""
+    entity_filter = EntityFilterSelectorConfig(domain="sensor")
+    if description.device_classes:
+        entity_filter["device_class"] = list(description.device_classes)
+    else:
+        entity_filter["unit_of_measurement"] = description.unit
+    return EntitySelector(EntitySelectorConfig(filter=entity_filter))
+
+
+def _has_sensor(user_input: Mapping[str, Any]) -> bool:
+    """Return True if at least one sensor was chosen."""
+    return any(user_input.get(source) for source in Source)
+
+
 STATION_SCHEMA = vol.Schema(
     {
         **{
-            vol.Required(metric.value): EntitySelector(
-                EntitySelectorConfig(
-                    domain="sensor", device_class=description.device_class
-                )
-            )
-            for metric, description in METRICS.items()
+            vol.Optional(source.value): _sensor_selector(description)
+            for source, description in SOURCES.items()
         },
+        vol.Required(CONF_ABSOLUTE_PRESSURE, default=False): BooleanSelector(),
         vol.Required(CONF_MAX_AGE, default=DEFAULT_MAX_AGE_MINUTES): _whole_number(
             1, 1440, "min"
         ),
@@ -108,18 +124,26 @@ class PwsUploaderConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Name the station and choose its sensors."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            title = user_input.pop(CONF_NAME).strip() or DEFAULT_NAME
-            return self.async_create_entry(title=title, data={}, options=user_input)
+            if _has_sensor(user_input):
+                title = user_input.pop(CONF_NAME).strip() or DEFAULT_NAME
+                return self.async_create_entry(title=title, data={}, options=user_input)
+            errors["base"] = "no_sensors"
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_NAME, default=DEFAULT_NAME): TextSelector(),
-                    **STATION_SCHEMA.schema,
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Optional(CONF_NAME, default=DEFAULT_NAME): TextSelector(),
+                        **STATION_SCHEMA.schema,
+                    }
+                ),
+                user_input,
             ),
+            errors=errors,
+            description_placeholders={"elevation": str(self.hass.config.elevation)},
         )
 
 
@@ -130,14 +154,20 @@ class PwsUploaderOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose the sensors."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            if _has_sensor(user_input):
+                return self.async_create_entry(data=user_input)
+            errors["base"] = "no_sensors"
 
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                STATION_SCHEMA, self.config_entry.options
+                STATION_SCHEMA,
+                self.config_entry.options if user_input is None else user_input,
             ),
+            errors=errors,
+            description_placeholders={"elevation": str(self.hass.config.elevation)},
         )
 
 
@@ -241,7 +271,8 @@ class WindGuruSubentryFlow(ConfigSubentryFlow):
         self, data: Mapping[str, Any]
     ) -> tuple[dict[str, str], dict[str, str]]:
         """Upload the current readings, returning form errors and placeholders."""
-        readings = collect_readings(self.hass, self._get_entry().options)
+        station = Station(self.hass, self._get_entry().options)
+        readings = station.collect(data[CONF_INTERVAL])
         if not readings:
             # Nothing to test with. The status entities will report any problem.
             return {}, {"error": ""}

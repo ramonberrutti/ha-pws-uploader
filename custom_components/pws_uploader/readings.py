@@ -1,4 +1,4 @@
-"""Collect weather readings from Home Assistant sensors."""
+"""Weather readings and the sensors they come from."""
 
 import math
 from collections.abc import Mapping
@@ -10,84 +10,130 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
+    DEGREE,
+    PERCENTAGE,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfLength,
+    UnitOfPressure,
+    UnitOfSpeed,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import BaseUnitConverter, TemperatureConverter
+from homeassistant.core import State
+from homeassistant.util.unit_conversion import (
+    BaseUnitConverter,
+    DistanceConverter,
+    PressureConverter,
+    SpeedConverter,
+    TemperatureConverter,
+)
 
 from .const import CONF_MAX_AGE, DEFAULT_MAX_AGE_MINUTES, LOGGER
 
 
-class Metric(StrEnum):
-    """A weather metric. The value is also the station option key."""
+class Source(StrEnum):
+    """A sensor of the weather station. The value is also the option key."""
 
     TEMPERATURE = "temperature"
+    HUMIDITY = "humidity"
+    PRESSURE = "pressure"
+    WIND_SPEED = "wind_speed"
+    WIND_GUST = "wind_gust"
+    WIND_DIRECTION = "wind_direction"
+    RAIN = "rain"
 
 
 @dataclass(frozen=True, kw_only=True)
-class MetricDescription:
-    """How to select a metric's sensor and normalize its value."""
+class SourceDescription:
+    """How to select a sensor and normalize its value."""
 
-    device_class: SensorDeviceClass
     unit: str
-    converter: type[BaseUnitConverter]
+    # Without a converter, only sensors that already use the unit are accepted.
+    converter: type[BaseUnitConverter] | None = None
+    # Without device classes, sensors are selected by unit.
+    device_classes: tuple[SensorDeviceClass, ...] = ()
 
 
-METRICS: dict[Metric, MetricDescription] = {
-    Metric.TEMPERATURE: MetricDescription(
-        device_class=SensorDeviceClass.TEMPERATURE,
+# Some integrations, such as BTHome, use the generic speed and pressure classes
+# and have no device class for directions.
+_WIND = SourceDescription(
+    unit=UnitOfSpeed.METERS_PER_SECOND,
+    converter=SpeedConverter,
+    device_classes=(SensorDeviceClass.WIND_SPEED, SensorDeviceClass.SPEED),
+)
+
+SOURCES: dict[Source, SourceDescription] = {
+    Source.TEMPERATURE: SourceDescription(
         unit=UnitOfTemperature.CELSIUS,
         converter=TemperatureConverter,
+        device_classes=(SensorDeviceClass.TEMPERATURE,),
+    ),
+    Source.HUMIDITY: SourceDescription(
+        unit=PERCENTAGE, device_classes=(SensorDeviceClass.HUMIDITY,)
+    ),
+    Source.PRESSURE: SourceDescription(
+        unit=UnitOfPressure.HPA,
+        converter=PressureConverter,
+        device_classes=(
+            SensorDeviceClass.ATMOSPHERIC_PRESSURE,
+            SensorDeviceClass.PRESSURE,
+        ),
+    ),
+    Source.WIND_SPEED: _WIND,
+    Source.WIND_GUST: _WIND,
+    Source.WIND_DIRECTION: SourceDescription(unit=DEGREE),
+    Source.RAIN: SourceDescription(
+        unit=UnitOfLength.MILLIMETERS,
+        converter=DistanceConverter,
+        device_classes=(SensorDeviceClass.PRECIPITATION,),
     ),
 }
 
-# Values are always in the unit given by METRICS, whatever unit the sensor uses.
-type Readings = dict[Metric, float]
+
+@dataclass(frozen=True, kw_only=True)
+class Readings:
+    """Readings to upload. None means not available."""
+
+    # Seconds that the wind and precipitation values cover.
+    window: int
+    temperature: float | None = None  # °C
+    humidity: float | None = None  # %
+    pressure: float | None = None  # hPa, at sea level
+    wind_avg: float | None = None  # m/s
+    wind_max: float | None = None  # m/s
+    wind_min: float | None = None  # m/s
+    wind_direction: float | None = None  # °
+    precipitation: float | None = None  # mm
+
+    def __bool__(self) -> bool:
+        """Return True if there is anything to upload."""
+        return any(
+            value is not None for key, value in vars(self).items() if key != "window"
+        )
 
 
-@callback
-def collect_readings(hass: HomeAssistant, options: Mapping[str, Any]) -> Readings:
-    """Return the current readings, leaving out unusable and stale sensors."""
-    max_age = timedelta(minutes=options.get(CONF_MAX_AGE, DEFAULT_MAX_AGE_MINUTES))
-    readings: Readings = {}
-    for metric, description in METRICS.items():
-        if entity_id := options.get(metric):
-            value = _read_sensor(hass, entity_id, description, max_age)
-            if value is not None:
-                readings[metric] = value
-    return readings
+def max_reading_age(options: Mapping[str, Any]) -> timedelta:
+    """Return how long a sensor's last report can be used."""
+    return timedelta(minutes=options.get(CONF_MAX_AGE, DEFAULT_MAX_AGE_MINUTES))
 
 
-def _read_sensor(
-    hass: HomeAssistant,
-    entity_id: str,
-    description: MetricDescription,
-    max_age: timedelta,
-) -> float | None:
-    """Return a sensor's value in the metric's unit, or None if unusable."""
-    state = hass.states.get(entity_id)
+def parse_state(state: State | None, source: Source) -> float | None:
+    """Return a state's value in the source's unit, or None if unusable."""
     if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-        LOGGER.debug("Skipping %s: not available", entity_id)
         return None
-
-    # last_reported also advances when a sensor reports an unchanged value.
-    if dt_util.utcnow() - state.last_reported > max_age:
-        LOGGER.debug("Skipping %s: last reported %s", entity_id, state.last_reported)
-        return None
-
     try:
         value = float(state.state)
     except ValueError:
         value = math.nan
     if not math.isfinite(value):
-        LOGGER.debug("Skipping %s: %r is not a number", entity_id, state.state)
+        LOGGER.debug("Skipping %s: %r is not a number", state.entity_id, state.state)
         return None
 
+    description = SOURCES[source]
     unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-    if unit not in description.converter.VALID_UNITS:
-        LOGGER.debug("Skipping %s: unsupported unit %r", entity_id, unit)
+    if unit == description.unit:
+        return value
+    if description.converter is None or unit not in description.converter.VALID_UNITS:
+        LOGGER.debug("Skipping %s: unsupported unit %r", state.entity_id, unit)
         return None
     return description.converter.convert(value, unit, description.unit)

@@ -6,14 +6,29 @@
         "description": "Choose the sensors that make up your weather station. After this, add the services to upload to.",
         "data": {
           "name": "Name",
-          "temperature": "Outdoor temperature",
+          "temperature": "Temperature",
+          "humidity": "Humidity",
+          "pressure": "Pressure",
+          "wind_speed": "Wind speed",
+          "wind_gust": "Wind gust",
+          "wind_direction": "Wind direction",
+          "rain": "Rain counter",
+          "absolute_pressure": "Convert pressure to sea level",
           "max_age": "Maximum reading age"
         },
         "data_description": {
           "name": "Only used in Home Assistant, to tell your stations apart.",
-          "max_age": "Readings are not uploaded when the sensor has not reported for longer than this. Increase it for sensors that only report when the value changes."
+          "pressure": "Services expect sea-level (relative) pressure. If your sensor reports absolute pressure, turn on the conversion below.",
+          "wind_speed": "The current wind speed. The average, maximum and minimum are calculated for you.",
+          "wind_gust": "Optional. Without it, the maximum comes from the wind speed.",
+          "rain": "A counter that goes up as it rains, such as daily or total rain. Not a rain rate, or the rain in the last hour.",
+          "absolute_pressure": "Turn on if the sensor reports absolute pressure. Uses the elevation in your Home Assistant settings, currently {elevation} m, and the outdoor temperature.",
+          "max_age": "Readings are not uploaded when the sensor, and everything else on its device, has not reported for longer than this."
         }
       }
+    },
+    "error": {
+      "no_sensors": "Choose at least one sensor."
     }
   },
   "options": {
@@ -21,13 +36,28 @@
       "init": {
         "title": "Weather station sensors",
         "data": {
-          "temperature": "Outdoor temperature",
+          "temperature": "Temperature",
+          "humidity": "Humidity",
+          "pressure": "Pressure",
+          "wind_speed": "Wind speed",
+          "wind_gust": "Wind gust",
+          "wind_direction": "Wind direction",
+          "rain": "Rain counter",
+          "absolute_pressure": "Convert pressure to sea level",
           "max_age": "Maximum reading age"
         },
         "data_description": {
-          "max_age": "Readings are not uploaded when the sensor has not reported for longer than this. Increase it for sensors that only report when the value changes."
+          "pressure": "Services expect sea-level (relative) pressure. If your sensor reports absolute pressure, turn on the conversion below.",
+          "wind_speed": "The current wind speed. The average, maximum and minimum are calculated for you.",
+          "wind_gust": "Optional. Without it, the maximum comes from the wind speed.",
+          "rain": "A counter that goes up as it rains, such as daily or total rain. Not a rain rate, or the rain in the last hour.",
+          "absolute_pressure": "Turn on if the sensor reports absolute pressure. Uses the elevation in your Home Assistant settings, currently {elevation} m, and the outdoor temperature.",
+          "max_age": "Readings are not uploaded when the sensor, and everything else on its device, has not reported for longer than this."
         }
       }
+    },
+    "error": {
+      "no_sensors": "Choose at least one sensor."
     }
   },
   "config_subentries": {

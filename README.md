@@ -3,11 +3,14 @@
 Upload readings from your Home Assistant sensors to personal weather station
 services.
 
-| Service     | Status    | Readings    |
-| ----------- | --------- | ----------- |
-| WindGuru    | Supported | Temperature |
-| Windy       | Planned   |             |
-| Ecowitt.net | Planned   |             |
+| Service     | Status    |
+| ----------- | --------- |
+| WindGuru    | Supported |
+| Windy       | Planned   |
+| Ecowitt.net | Planned   |
+
+It uploads temperature, humidity, sea-level pressure, wind (average, maximum,
+minimum and direction) and rain. All sensors are optional.
 
 ## Installation
 
@@ -29,6 +32,36 @@ Adding WindGuru uploads the current readings once, to check the details.
 
 Units are converted for you, so a sensor in °F works.
 
+## Wind and rain
+
+You only need a sensor with the current wind speed. Its reports are recorded and
+summarized over the upload interval, or over the last minute if you upload more
+often than that:
+
+- **Average**: weighted by how long each value lasted. Direction is averaged too.
+- **Maximum**: the highest gust if you chose a gust sensor, or the highest wind
+  speed.
+- **Minimum**: the lowest wind speed.
+
+The minimum, and the maximum without a gust sensor, need at least three reports
+in that time. They are left out otherwise.
+
+Rain needs a counter that goes up as it rains, such as daily or total rain.
+Resets are handled. Rain is first sent after one full interval, since the amount
+is the difference over that time.
+
+## Pressure
+
+Services expect pressure reduced to sea level (relative pressure). If your sensor
+reports absolute pressure, turn on **Convert pressure to sea level**. It uses the
+elevation in your Home Assistant settings and the outdoor temperature.
+
+## Ecowitt WS90 over Bluetooth
+
+The Shelly version of the WS90 reaches Home Assistant through the BTHome
+integration. Choose its gust sensor as the wind gust, its precipitation sensor as
+the rain counter, and turn on the pressure conversion.
+
 ## Status
 
 Each service gets two entities:
@@ -38,8 +71,8 @@ Each service gets two entities:
   upload. The `error` attribute has the reason.
 
 A reading is left out when its sensor is unavailable or has not reported within
-the maximum reading age (15 minutes by default). Some sensors only report when
-the value changes. Increase the age for those.
+the maximum reading age (15 minutes by default). Reports from other sensors of
+the same device count too, since some sensors only report when the value changes.
 
 ## Development
 
@@ -53,6 +86,6 @@ python3.14 -m venv .venv
 ```
 
 To add a service, subclass `Sink` in `sinks/`, register it in `SINKS`, and add a
-subentry flow for its settings. To add a reading, add it to `Metric` and
-`METRICS` in `readings.py`, to the parameters of each sink that accepts it, and
-to the translations.
+subentry flow for its settings. To add a reading, add its sensor to `SOURCES` and
+its value to `Readings` in `readings.py`, fill it in `station.py`, and add it to
+each sink that accepts it and to the translations.

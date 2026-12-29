@@ -50,7 +50,33 @@ async def test_add_station(hass: HomeAssistant, name: dict, title: str) -> None:
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == title
-    assert result["options"] == {"temperature": SENSOR, "max_age": 15}
+    assert result["options"] == {
+        "temperature": SENSOR,
+        "absolute_pressure": False,
+        "max_age": 15,
+    }
+
+
+async def test_station_needs_a_sensor(hass: HomeAssistant) -> None:
+    """Test a station without sensors is refused, and any one sensor is enough."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Home"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "no_sensors"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"wind_speed": "sensor.wind"}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {
+        "wind_speed": "sensor.wind",
+        "absolute_pressure": False,
+        "max_age": 15,
+    }
 
 
 async def test_change_sensors(hass: HomeAssistant, station: MockConfigEntry) -> None:
@@ -62,7 +88,17 @@ async def test_change_sensors(hass: HomeAssistant, station: MockConfigEntry) -> 
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert station.options == {"temperature": "sensor.other", "max_age": 30}
+    assert station.options == {
+        "temperature": "sensor.other",
+        "absolute_pressure": False,
+        "max_age": 30,
+    }
+
+    result = await hass.config_entries.options.async_init(station.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"max_age": 30}
+    )
+    assert result["errors"] == {"base": "no_sensors"}
 
 
 @pytest.mark.parametrize(

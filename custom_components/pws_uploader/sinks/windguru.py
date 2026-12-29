@@ -7,20 +7,43 @@ import hashlib
 import time
 
 from aiohttp import ClientError, ClientTimeout
-from homeassistant.const import CONF_PASSWORD
+from homeassistant.const import CONF_PASSWORD, UnitOfSpeed
+from homeassistant.util.unit_conversion import SpeedConverter
 
-from ..const import CONF_INTERVAL, CONF_UID
-from ..readings import Metric, Readings
+from ..const import CONF_UID
+from ..readings import Readings
 from .base import Sink, SinkConnectionError, SinkRejectedError
 
 # The documentation uses http, but https works too.
 UPLOAD_URL = "https://www.windguru.cz/upload/api.php"
 TIMEOUT = ClientTimeout(total=20)
 
-# WindGuru parameter name for each metric.
-PARAMETERS: dict[Metric, str] = {
-    Metric.TEMPERATURE: "temperature",  # °C
-}
+
+def _measurements(readings: Readings) -> dict[str, str]:
+    """Return the WindGuru parameters for the available readings."""
+    params: dict[str, str] = {}
+    for parameter, speed in (
+        ("wind_avg", readings.wind_avg),
+        ("wind_max", readings.wind_max),
+        ("wind_min", readings.wind_min),
+    ):
+        if speed is not None:
+            knots = SpeedConverter.convert(
+                speed, UnitOfSpeed.METERS_PER_SECOND, UnitOfSpeed.KNOTS
+            )
+            params[parameter] = f"{knots:.1f}"
+    if readings.wind_direction is not None:
+        params["wind_direction"] = str(round(readings.wind_direction) % 360)
+    if readings.temperature is not None:
+        params["temperature"] = f"{readings.temperature:.1f}"
+    if readings.humidity is not None:
+        params["rh"] = f"{readings.humidity:.1f}"
+    if readings.pressure is not None:
+        params["mslp"] = f"{readings.pressure:.1f}"
+    if readings.precipitation is not None:
+        params["precip"] = f"{readings.precipitation:.2f}"
+        params["precip_interval"] = str(readings.window)
+    return params
 
 
 class WindGuruSink(Sink):
@@ -39,11 +62,9 @@ class WindGuruSink(Sink):
             "uid": uid,
             "salt": salt,
             "hash": digest,
-            "interval": str(self._config[CONF_INTERVAL]),
+            "interval": str(readings.window),
+            **_measurements(readings),
         }
-        for metric, parameter in PARAMETERS.items():
-            if metric in readings:
-                params[parameter] = f"{readings[metric]:.1f}"
 
         try:
             async with self._session.get(

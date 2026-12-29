@@ -9,8 +9,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_INTERVAL, DOMAIN, LOGGER
-from .readings import collect_readings
 from .sinks import SINKS, SinkError
+from .station import Station
 
 # Upload coordinators by config subentry ID.
 type PwsUploaderConfigEntry = ConfigEntry[dict[str, UploadCoordinator]]
@@ -26,6 +26,7 @@ class UploadCoordinator(DataUpdateCoordinator[datetime | None]):
         hass: HomeAssistant,
         entry: PwsUploaderConfigEntry,
         subentry: ConfigSubentry,
+        station: Station,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -36,13 +37,14 @@ class UploadCoordinator(DataUpdateCoordinator[datetime | None]):
             update_interval=timedelta(seconds=subentry.data[CONF_INTERVAL]),
         )
         self.subentry = subentry
+        self._station = station
         self._sink = SINKS[subentry.subentry_type](
             async_get_clientsession(hass), subentry.data
         )
 
     async def _async_update_data(self) -> datetime:
         """Upload the current readings."""
-        readings = collect_readings(self.hass, self.config_entry.options)
+        readings = self._station.collect(self.subentry.data[CONF_INTERVAL])
         if not readings:
             raise UpdateFailed("No up-to-date sensor readings to upload")
         try:

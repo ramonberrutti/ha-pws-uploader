@@ -48,6 +48,11 @@ def station_with_sink(hass: HomeAssistant, station: MockConfigEntry) -> MockConf
     return station
 
 
+def set_sensor(hass: HomeAssistant, name: str, value: float | str, unit: str) -> None:
+    """Report a value for a sensor."""
+    hass.states.async_set(f"sensor.{name}", str(value), {"unit_of_measurement": unit})
+
+
 def set_temperature(
     hass: HomeAssistant, value: str = "21.54", unit: str | None = "°C"
 ) -> None:

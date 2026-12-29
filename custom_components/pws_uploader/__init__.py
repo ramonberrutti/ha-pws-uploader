@@ -5,14 +5,17 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.start import async_at_started
 
 from .coordinator import PwsUploaderConfigEntry, UploadCoordinator
+from .station import Station
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PwsUploaderConfigEntry) -> bool:
     """Set up a weather station and its sinks."""
+    station = Station(hass, entry.options)
+    entry.async_on_unload(station.async_start())
     entry.runtime_data = {
-        subentry_id: UploadCoordinator(hass, entry, subentry)
+        subentry_id: UploadCoordinator(hass, entry, subentry, station)
         for subentry_id, subentry in entry.subentries.items()
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
