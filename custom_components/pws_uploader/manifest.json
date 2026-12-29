@@ -1,0 +1,12 @@
+{
+  "domain": "pws_uploader",
+  "name": "PWS Uploader",
+  "codeowners": ["@ramonberrutti"],
+  "config_flow": true,
+  "documentation": "https://github.com/ramonberrutti/ha-pws-uploader",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/ramonberrutti/ha-pws-uploader/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

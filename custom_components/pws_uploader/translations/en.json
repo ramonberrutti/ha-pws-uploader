@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a weather station",
+        "description": "Choose the sensors that make up your weather station. After this, add the services to upload to.",
+        "data": {
+          "name": "Name",
+          "temperature": "Outdoor temperature",
+          "max_age": "Maximum reading age"
+        },
+        "data_description": {
+          "name": "Only used in Home Assistant, to tell your stations apart.",
+          "max_age": "Readings are not uploaded when the sensor has not reported for longer than this. Increase it for sensors that only report when the value changes."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Weather station sensors",
+        "data": {
+          "temperature": "Outdoor temperature",
+          "max_age": "Maximum reading age"
+        },
+        "data_description": {
+          "max_age": "Readings are not uploaded when the sensor has not reported for longer than this. Increase it for sensors that only report when the value changes."
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "windguru": {
+      "entry_type": "WindGuru upload",
+      "initiate_flow": {
+        "user": "Add WindGuru",
+        "reconfigure": "Reconfigure WindGuru"
+      },
+      "step": {
+        "user": {
+          "title": "Upload to WindGuru",
+          "description": "Register your station at WindGuru with the type \"Other (upload API)\" first. The current readings are uploaded to check these details.",
+          "data": {
+            "uid": "Station UID",
+            "password": "Password",
+            "interval": "Upload interval"
+          },
+          "data_description": {
+            "uid": "The unique ID chosen when registering the station. This is not the number in the station's web address.",
+            "password": "The station password, or the API password if you set one."
+          }
+        },
+        "reconfigure": {
+          "title": "Upload to WindGuru",
+          "data": {
+            "uid": "Station UID",
+            "password": "Password",
+            "interval": "Upload interval"
+          },
+          "data_description": {
+            "uid": "The unique ID chosen when registering the station. This is not the number in the station's web address.",
+            "password": "Leave empty to keep the current password."
+          }
+        }
+      },
+      "error": {
+        "cannot_connect": "Connection failed: {error}",
+        "rejected": "{error}"
+      },
+      "abort": {
+        "already_configured": "This WindGuru station is already configured."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "upload_problem": {
+        "name": "Upload problem"
+      }
+    },
+    "sensor": {
+      "last_upload": {
+        "name": "Last upload"
+      }
+    }
+  }
+}
