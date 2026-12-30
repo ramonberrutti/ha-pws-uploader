@@ -16,6 +16,19 @@ minimum and direction) and rain. All sensors are optional.
 
 Requires Home Assistant 2026.10 or newer.
 
+### HACS
+
+[![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ramonberrutti&repository=ha-pws-uploader&category=integration)
+
+1. Use the button above. Or, in HACS, open the menu at the top right, choose
+   **Custom repositories**, and add
+   `https://github.com/ramonberrutti/ha-pws-uploader` with the type
+   **Integration**.
+2. Download **PWS Uploader**.
+3. Restart Home Assistant.
+
+### Manual
+
 1. Copy `custom_components/pws_uploader` into the `custom_components` folder of
    your Home Assistant configuration.
 2. Restart Home Assistant.
@@ -89,3 +102,7 @@ To add a service, subclass `Sink` in `sinks/`, register it in `SINKS`, and add a
 subentry flow for its settings. To add a reading, add its sensor to `SOURCES` and
 its value to `Readings` in `readings.py`, fill it in `station.py`, and add it to
 each sink that accepts it and to the translations.
+
+## License
+
+[MIT](LICENSE)
